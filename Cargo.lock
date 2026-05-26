@@ -4527,7 +4527,7 @@ dependencies = [
 
 [[package]]
 name = "zenoh-bridge-ros2dds"
-version = "1.9.0"
+version = "1.9.0-8-g31f1266"
 dependencies = [
  "async-liveliness-monitor",
  "clap",
@@ -4885,7 +4885,7 @@ dependencies = [
 
 [[package]]
 name = "zenoh-plugin-ros2dds"
-version = "1.9.0"
+version = "1.9.0-8-g31f1266"
 dependencies = [
  "async-trait",
  "bincode",
