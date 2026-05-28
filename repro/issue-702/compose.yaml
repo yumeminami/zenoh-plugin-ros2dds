@@ -1,0 +1,91 @@
+name: zenoh-ros2dds-issue-702
+
+services:
+  bridge-a:
+    image: issue702-zenoh-bridge:fix
+    build:
+      context: ../..
+      dockerfile: repro/issue-702/Dockerfile.bridge
+    command:
+      - router
+      - --listen
+      - tcp/0.0.0.0:7447
+      - --rest-http-port
+      - "8000"
+      - --no-multicast-scouting
+    environment:
+      ROS_DISTRO: humble
+      ROS_DOMAIN_ID: "42"
+      RUST_LOG: ${BRIDGE_RUST_LOG:-zenoh_plugin_ros2dds=debug,zenoh_bridge_ros2dds=debug,warn}
+    networks:
+      - ros-a
+      - zenoh
+
+  bridge-b:
+    image: issue702-zenoh-bridge:fix
+    build:
+      context: ../..
+      dockerfile: repro/issue-702/Dockerfile.bridge
+    command:
+      - client
+      - --connect
+      - tcp/bridge-a:7447
+      - --no-multicast-scouting
+    environment:
+      ROS_DISTRO: humble
+      ROS_DOMAIN_ID: "43"
+      RUST_LOG: ${BRIDGE_RUST_LOG:-zenoh_plugin_ros2dds=debug,zenoh_bridge_ros2dds=debug,warn}
+    depends_on:
+      - bridge-a
+    networks:
+      - ros-b
+      - zenoh
+
+  publisher-b:
+    image: ros:humble-ros-core
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash &&
+      python3 /repro/scripts/publisher.py"
+    environment:
+      ROS_DOMAIN_ID: "43"
+    depends_on:
+      - bridge-b
+    volumes:
+      - ./scripts:/repro/scripts:ro
+    networks:
+      - ros-b
+
+  subscriber-a:
+    image: ros:humble-ros-core
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash &&
+      python3 /repro/scripts/restart_subscriber.py"
+    environment:
+      ROS_DOMAIN_ID: "42"
+    depends_on:
+      - bridge-a
+    volumes:
+      - ./scripts:/repro/scripts:ro
+    networks:
+      - ros-a
+
+  probe:
+    image: python:3-slim
+    command: python3 /repro/scripts/probe_route.py
+    depends_on:
+      - bridge-a
+      - bridge-b
+      - publisher-b
+      - subscriber-a
+    volumes:
+      - ./scripts:/repro/scripts:ro
+    networks:
+      - zenoh
+
+networks:
+  ros-a:
+    driver: bridge
+  ros-b:
+    driver: bridge
+  zenoh:
+    driver: bridge

@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1.7
+
+FROM ros:humble-ros-core-jammy AS builder
+
+SHELL ["/bin/bash", "-lc"]
+
+ARG RUST_TOOLCHAIN=1.93.0
+ARG UBUNTU_PORTS_MIRROR=http://mirrors.aliyun.com/ubuntu-ports
+
+ENV CARGO_HOME=/usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup
+ENV PATH=/usr/local/cargo/bin:$PATH
+ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
+
+RUN sed -i "s|http://ports.ubuntu.com/ubuntu-ports|${UBUNTU_PORTS_MIRROR}|g" /etc/apt/sources.list && \
+    printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries && \
+    rm -f /etc/apt/sources.list.d/ros2.list /etc/apt/sources.list.d/ros2-latest.list
+
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      build-essential \
+      ca-certificates \
+      clang \
+      cmake \
+      curl \
+      git \
+      libclang-dev \
+      pkg-config \
+      python3 && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    sh -s -- -y --profile minimal --default-toolchain "$RUST_TOOLCHAIN"
+
+WORKDIR /src
+COPY . .
+
+RUN source /opt/ros/humble/setup.bash && \
+    cargo build --release -p zenoh-bridge-ros2dds
+
+FROM ros:humble-ros-core-jammy
+
+COPY --from=builder /src/target/release/zenoh-bridge-ros2dds /usr/local/bin/zenoh-bridge-ros2dds
+
+ENTRYPOINT ["/usr/local/bin/zenoh-bridge-ros2dds"]
+CMD []
